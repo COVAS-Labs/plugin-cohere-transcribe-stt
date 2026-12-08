@@ -1,0 +1,77 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            platform: linux
+          - os: windows-latest
+            platform: windows
+          - os: macos-latest
+            platform: macos
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate release version
+        shell: bash
+        run: python -c "import json,os; assert os.environ['GITHUB_REF_NAME'] == 'v'+json.load(open('manifest.json'))['version']"
+      - name: Install build tools and download verified model
+        run: |
+          python -m pip install numpy huggingface_hub pytest
+          python scripts/download_model.py
+      - name: Package (Unix)
+        if: runner.os != 'Windows'
+        run: ./pack.sh
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./pack.ps1
+      - name: Test packaged runtime
+        shell: bash
+        env:
+          PYTHONPATH: deps
+        run: |
+          python -m pytest -q
+          python scripts/smoke_package.py
+      - name: Name platform artifact
+        id: artifact
+        shell: bash
+        run: |
+          python - <<'PY'
+          import os, platform
+          from pathlib import Path
+          arch = {'AMD64':'x64', 'x86_64':'x64', 'aarch64':'arm64', 'arm64':'arm64'}[platform.machine()]
+          name = 'cohere-transcribe-stt-' + os.environ['GITHUB_REF_NAME'] + '-${{ matrix.platform }}-' + arch + '.zip'
+          Path('dist/cohere-transcribe-stt.zip').rename(Path('dist') / name)
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
+              f.write('name=' + name + '\n')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.artifact.outputs.name }}
+          path: dist/*.zip
+          compression-level: 0
+          retention-days: 7
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.zip
+          generate_release_notes: true
+          fail_on_unmatched_files: true

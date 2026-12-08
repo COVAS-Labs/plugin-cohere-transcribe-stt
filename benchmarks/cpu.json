@@ -1,0 +1,298 @@
+{
+  "platform": "macOS-26.5-arm64-arm-64bit",
+  "cpu": "arm",
+  "logical_cpus": 10,
+  "order": [
+    4,
+    5,
+    8,
+    10,
+    3,
+    6,
+    1,
+    2
+  ],
+  "repeats": 5,
+  "results": [
+    {
+      "threads": 4,
+      "load_s": 0.628320415969938,
+      "clips": [
+        {
+          "audio": "short.wav",
+          "duration_s": 1.505,
+          "seconds": [
+            0.04274891712702811,
+            0.044750999892130494,
+            0.045231916941702366,
+            0.04614774999208748,
+            0.04933616612106562
+          ],
+          "median_s": 0.045231916941702366,
+          "text": "Request docking permission.",
+          "stable": true
+        },
+        {
+          "audio": "commands.wav",
+          "duration_s": 6.2859375,
+          "seconds": [
+            0.12815745896659791,
+            0.123895333847031,
+            0.12557495781220496,
+            0.1268078328575939,
+            0.12978541711345315
+          ],
+          "median_s": 0.1268078328575939,
+          "text": "Open the Galaxy map, set a course to Alpha Centauri, request docking permission, and deploy the landing gear.",
+          "stable": true
+        }
+      ],
+      "score_s": 0.17203974979929626
+    },
+    {
+      "threads": 5,
+      "load_s": 0.383270249934867,
+      "clips": [
+        {
+          "audio": "short.wav",
+          "duration_s": 1.505,
+          "seconds": [
+            0.04443108313716948,
+            0.043417499866336584,
+            0.043310125125572085,
+            0.04289741697721183,
+            0.04289545910432935
+          ],
+          "median_s": 0.043310125125572085,
+          "text": "Request docking permission.",
+          "stable": true
+        },
+        {
+          "audio": "commands.wav",
+          "duration_s": 6.2859375,
+          "seconds": [
+            0.1204841670114547,
+            0.11976458318531513,
+            0.11931816581636667,
+            0.1215122090652585,
+            0.11919516697525978
+          ],
+          "median_s": 0.11976458318531513,
+          "text": "Open the Galaxy map, set a course to Alpha Centauri, request docking permission, and deploy the landing gear.",
+          "stable": true
+        }
+      ],
+      "score_s": 0.16307470831088722
+    },
+    {
+      "threads": 8,
+      "load_s": 0.37754704197868705,
+      "clips": [
+        {
+          "audio": "short.wav",
+          "duration_s": 1.505,
+          "seconds": [
+            0.04447108297608793,
+            0.04288458381779492,
+            0.042969708098098636,
+            0.0428811670280993,
+            0.04285550001077354
+          ],
+          "median_s": 0.04288458381779492,
+          "text": "Request docking permission.",
+          "stable": true
+        },
+        {
+          "audio": "commands.wav",
+          "duration_s": 6.2859375,
+          "seconds": [
+            0.1254613329656422,
+            0.12594662490300834,
+            0.12590350001119077,
+            0.12672354094684124,
+            0.1258223750628531
+          ],
+          "median_s": 0.12590350001119077,
+          "text": "Open the Galaxy map, set a course to Alpha Centauri, request docking permission, and deploy the landing gear.",
+          "stable": true
+        }
+      ],
+      "score_s": 0.1687880838289857
+    },
+    {
+      "threads": 10,
+      "load_s": 0.37709275004453957,
+      "clips": [
+        {
+          "audio": "short.wav",
+          "duration_s": 1.505,
+          "seconds": [
+            0.04520325013436377,
+            0.044228540966287255,
+            0.04365362483076751,
+            0.04410483408719301,
+            0.04338825005106628
+          ],
+          "median_s": 0.04410483408719301,
+          "text": "Request docking permission.",
+          "stable": true
+        },
+        {
+          "audio": "commands.wav",
+          "duration_s": 6.2859375,
+          "seconds": [
+            0.12628362490795553,
+            0.12628341699019074,
+            0.12497383402660489,
+            0.12926674983464181,
+            0.129989166976884
+          ],
+          "median_s": 0.12628362490795553,
+          "text": "Open the Galaxy map, set a course to Alpha Centauri, request docking permission, and deploy the landing gear.",
+          "stable": true
+        }
+      ],
+      "score_s": 0.17038845899514854
+    },
+    {
+      "threads": 3,
+      "load_s": 0.3788188339676708,
+      "clips": [
+        {
+          "audio": "short.wav",
+          "duration_s": 1.505,
+          "seconds": [
+            0.04416041704826057,
+            0.04362579109147191,
+            0.04353191587142646,
+            0.043216000078246,
+            0.042827167082577944
+          ],
+          "median_s": 0.04353191587142646,
+          "text": "Request docking permission.",
+          "stable": true
+        },
+        {
+          "audio": "commands.wav",
+          "duration_s": 6.2859375,
+          "seconds": [
+            0.11809891695156693,
+            0.12071320810355246,
+            0.12060220912098885,
+            0.1177354590035975,
+            0.11928837513551116
+          ],
+          "median_s": 0.11928837513551116,
+          "text": "Open the Galaxy map, set a course to Alpha Centauri, request docking permission, and deploy the landing gear.",
+          "stable": true
+        }
+      ],
+      "score_s": 0.16282029100693762
+    },
+    {
+      "threads": 6,
+      "load_s": 0.3814469592180103,
+      "clips": [
+        {
+          "audio": "short.wav",
+          "duration_s": 1.505,
+          "seconds": [
+            0.047388582956045866,
+            0.04270991589874029,
+            0.04237649985589087,
+            0.044007041957229376,
+            0.04371929098851979
+          ],
+          "median_s": 0.04371929098851979,
+          "text": "Request docking permission.",
+          "stable": true
+        },
+        {
+          "audio": "commands.wav",
+          "duration_s": 6.2859375,
+          "seconds": [
+            0.12178991618566215,
+            0.11992345913313329,
+            0.12404033308848739,
+            0.12212433316744864,
+            0.12123737507499754
+          ],
+          "median_s": 0.12178991618566215,
+          "text": "Open the Galaxy map, set a course to Alpha Centauri, request docking permission, and deploy the landing gear.",
+          "stable": true
+        }
+      ],
+      "score_s": 0.16550920717418194
+    },
+    {
+      "threads": 1,
+      "load_s": 0.3801545421592891,
+      "clips": [
+        {
+          "audio": "short.wav",
+          "duration_s": 1.505,
+          "seconds": [
+            0.06738787493668497,
+            0.06569783296436071,
+            0.060126000083982944,
+            0.060279833152890205,
+            0.05897195800207555
+          ],
+          "median_s": 0.060279833152890205,
+          "text": "Request docking permission.",
+          "stable": true
+        },
+        {
+          "audio": "commands.wav",
+          "duration_s": 6.2859375,
+          "seconds": [
+            0.13436562498100102,
+            0.13337941584177315,
+            0.13214470795355737,
+            0.13207533420063555,
+            0.13227783306501806
+          ],
+          "median_s": 0.13227783306501806,
+          "text": "Open the Galaxy map, set a course to Alpha Centauri, request docking permission, and deploy the landing gear.",
+          "stable": true
+        }
+      ],
+      "score_s": 0.19255766621790826
+    },
+    {
+      "threads": 2,
+      "load_s": 0.3824799999129027,
+      "clips": [
+        {
+          "audio": "short.wav",
+          "duration_s": 1.505,
+          "seconds": [
+            0.04708833293989301,
+            0.04770562518388033,
+            0.04641025001183152,
+            0.04711666703224182,
+            0.04612424992956221
+          ],
+          "median_s": 0.04708833293989301,
+          "text": "Request docking permission.",
+          "stable": true
+        },
+        {
+          "audio": "commands.wav",
+          "duration_s": 6.2859375,
+          "seconds": [
+            0.12330879201181233,
+            0.12240325007587671,
+            0.12175258295610547,
+            0.12164787505753338,
+            0.12202170910313725
+          ],
+          "median_s": 0.12202170910313725,
+          "text": "Open the Galaxy map, set a course to Alpha Centauri, request docking permission, and deploy the landing gear.",
+          "stable": true
+        }
+      ],
+      "score_s": 0.16911004204303026
+    }
+  ]
+}
