@@ -1,14 +1,15 @@
 """COVAS:NEXT provider for Cohere Transcribe 2 Nano ONNX."""
+from typing import Any
 import os
 from pathlib import Path
 from threading import Lock, Thread
 import numpy as np
 import speech_recognition as sr
-from lib.Models import STTModel
+from lib.PluginHelper import STTModel
 from lib.PluginBase import PluginBase
 from lib.Logger import log
 from lib.PluginSettingDefinitions import (
-    ModelProviderDefinition, SettingsGrid, PluginSettings, ParagraphSetting,
+    ModelProviderDefinition, SettingsGrid, PluginSettings, ParagraphSetting, NumericalSetting,
 )
 
 if __package__:
@@ -16,12 +17,38 @@ if __package__:
 else:
     from runtime import Transcriber, DEFAULT_THREADS, LANGUAGES
 
+DEFAULT_ONNX_THREADS = DEFAULT_THREADS
+SETTINGS_SCHEMA_VERSION = 1
+
+
+def _migrate_settings(settings: dict[str, Any], from_version: int) -> None:
+    if from_version == 0:
+        try:
+            if int(settings.get("onnx_threads", DEFAULT_ONNX_THREADS)) > 4:
+                settings["onnx_threads"] = 4
+        except (TypeError, ValueError):
+            pass
+
+
+def _apply_pending_migrations(settings: dict[str, Any]) -> None:
+    try:
+        version = int(settings.get("settings_version", 0))
+    except (TypeError, ValueError):
+        version = 0
+
+    while version < SETTINGS_SCHEMA_VERSION:
+        _migrate_settings(settings, version)
+        version += 1
+        settings["settings_version"] = version
+
 class CohereSTTModel(STTModel):
-    def __init__(self, settings):
+    def __init__(self, model_dir: str, onnx_threads: int = DEFAULT_ONNX_THREADS,
+                 language: str = 'auto', mode: str = 'verbatim'):
         super().__init__('cohere-transcribe-stt')
-        self.settings = dict(settings)
-        self.model_dir = Path(__file__).parent / 'model'
-        self.onnx_threads = max(1, int(self.settings.get('onnx_threads', DEFAULT_THREADS)))
+        self.model_dir = Path(model_dir)
+        self.onnx_threads = max(1, int(onnx_threads))
+        self.language = language
+        self.mode = mode
         self._runtime = None
         self._lock = Lock()
         self._warmup_thread = Thread(target=self._warmup, name='cohere-stt-warmup', daemon=True)
@@ -45,8 +72,7 @@ class CohereSTTModel(STTModel):
                 raise ValueError(f'Model directory not found: {self.model_dir}')
             log('info', f'Loading Cohere STT model from {self.model_dir}')
             self._runtime = Transcriber(self.model_dir, threads=self.onnx_threads,
-                language=self.settings.get('language', 'auto'),
-                mode=self.settings.get('mode', 'verbatim'))
+                language=self.language, mode=self.mode)
         return self._runtime
 
     def transcribe(self, audio: sr.AudioData) -> str:
@@ -65,6 +91,8 @@ def select(key, label, default, values):
                 select_options=[dict(key=v, label=v, value=v, disabled=False) for v in values])
 
 class CohereSTTPlugin(PluginBase):
+    settings_schema_version = SETTINGS_SCHEMA_VERSION
+
     def __init__(self, plugin_manifest):
         super().__init__(plugin_manifest)
         self.settings_config = PluginSettings(
@@ -81,12 +109,19 @@ class CohereSTTPlugin(PluginBase):
                 select('language', 'Language', 'auto', LANGUAGES),
                 select('mode', 'Mode', 'verbatim', ('verbatim', 'clean')),
             ]), SettingsGrid(key='performance', label='Performance', fields=[
-                dict(key='onnx_threads', label='CPU Threads', type='number', readonly=False,
+                NumericalSetting(key='onnx_threads', label='CPU Threads', type='number', readonly=False,
                      placeholder=str(DEFAULT_THREADS), default_value=DEFAULT_THREADS,
                      min_value=1, max_value=os.cpu_count() or 1, step=1),
             ])])]
 
+    def migrate_settings(self, settings, from_version):
+        _migrate_settings(settings, from_version)
+
     def create_model(self, provider_id, settings):
         if provider_id != 'cohere-transcribe-stt':
             raise ValueError(f'Unknown provider: {provider_id}')
-        return CohereSTTModel(settings)
+        _apply_pending_migrations(settings)
+        model_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'model')
+        return CohereSTTModel(model_dir=model_dir,
+            onnx_threads=int(settings.get('onnx_threads', DEFAULT_ONNX_THREADS)),
+            language=settings.get('language', 'auto'), mode=settings.get('mode', 'verbatim'))

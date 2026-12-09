@@ -41,10 +41,10 @@ def entrypoint(monkeypatch):
         def __init__(self, name): self.name = name
     models.STTModel = STT
     base.PluginBase = STT
-    for name in ('ModelProviderDefinition', 'SettingsGrid', 'PluginSettings', 'ParagraphSetting'):
+    for name in ('ModelProviderDefinition', 'SettingsGrid', 'PluginSettings', 'ParagraphSetting', 'NumericalSetting'):
         setattr(definitions, name, dict)
     logger.log = Mock()
-    for name, module in [('lib',lib),('lib.Models',models),('lib.PluginBase',base),
+    for name, module in [('lib',lib),('lib.Models',models),('lib.PluginHelper',models),('lib.PluginBase',base),
                          ('lib.PluginSettingDefinitions',definitions),('lib.Logger',logger)]:
         monkeypatch.setitem(sys.modules,name,module)
     spec = importlib.util.spec_from_file_location('cohere_stt_test', Path(__file__).resolve().parents[1] / 'cohere_stt.py')
@@ -63,7 +63,7 @@ def test_plugin_adapter(entrypoint, monkeypatch):
     fake.transcribe.return_value = '  command  '
     factory = Mock(return_value=fake)
     monkeypatch.setattr(entrypoint, 'Transcriber', factory)
-    model = entrypoint.CohereSTTModel({'language':'de', 'mode':'clean'})
+    model = entrypoint.CohereSTTModel(Path(__file__).resolve().parents[1] / 'model', language='de', mode='clean')
     model._warmup_thread.join(timeout=5)
     assert not model._warmup_thread.is_alive()
     assert model.transcribe(Audio()) == 'command'
@@ -98,7 +98,7 @@ def test_warmup_is_background_and_serializes_first_request(entrypoint, monkeypat
     backend = Mock(); backend.transcribe.side_effect = infer
     factory = Mock(return_value=backend)
     monkeypatch.setattr(entrypoint, 'Transcriber', factory)
-    model = entrypoint.CohereSTTModel({})
+    model = entrypoint.CohereSTTModel(Path(__file__).resolve().parents[1] / 'model')
     assert model._warmup_thread.daemon
     assert entered.wait(timeout=5)
     def request():
@@ -121,7 +121,7 @@ def test_failed_warmup_logs_warning_and_allows_retry(entrypoint, monkeypatch):
     backend = Mock(); backend.transcribe.return_value = 'command'
     factory = Mock(side_effect=[RuntimeError('load failed'), backend])
     monkeypatch.setattr(entrypoint, 'Transcriber', factory)
-    model = entrypoint.CohereSTTModel({})
+    model = entrypoint.CohereSTTModel(Path(__file__).resolve().parents[1] / 'model')
     model._warmup_thread.join(timeout=5)
     entrypoint.log.assert_any_call('warning', 'Cohere STT warmup failed: load failed')
     assert model.transcribe(Audio()) == 'command'
@@ -129,9 +129,39 @@ def test_failed_warmup_logs_warning_and_allows_retry(entrypoint, monkeypatch):
 
 
 def test_real_background_warmup(entrypoint):
-    model = entrypoint.CohereSTTModel({})
+    model = entrypoint.CohereSTTModel(Path(__file__).resolve().parents[1] / 'model')
     model._warmup_thread.join(timeout=30)
     assert not model._warmup_thread.is_alive()
     entrypoint.log.assert_any_call('info', 'Cohere STT warmup complete')
     assert model._runtime is not None
     assert model._runtime.sessions[0].get_session_options().intra_op_num_threads == 4
+
+
+def test_settings_migration_matches_parakeet(entrypoint):
+    settings = {'onnx_threads': 12, 'language': 'de', 'mode': 'clean'}
+    entrypoint._apply_pending_migrations(settings)
+    assert settings == {'onnx_threads': 4, 'language': 'de', 'mode': 'clean', 'settings_version': 1}
+    settings['onnx_threads'] = 8
+    entrypoint._apply_pending_migrations(settings)
+    assert settings['onnx_threads'] == 8  # Explicit choice after migration is preserved.
+
+
+def test_create_model_passes_explicit_arguments(entrypoint, monkeypatch):
+    from unittest.mock import Mock
+    factory = Mock()
+    monkeypatch.setattr(entrypoint, 'CohereSTTModel', factory)
+    plugin = entrypoint.CohereSTTPlugin('manifest')
+    settings = {'onnx_threads': 3, 'language': 'fr', 'mode': 'verbatim'}
+    plugin.create_model('cohere-transcribe-stt', settings)
+    factory.assert_called_once_with(model_dir=str(Path(__file__).resolve().parents[1] / 'model'),
+                                    onnx_threads=3, language='fr', mode='verbatim')
+    assert settings['settings_version'] == plugin.settings_schema_version == 1
+
+
+@pytest.mark.parametrize('cpus,expected', [(None,1),(1,1),(2,1),(4,2),(8,4),(24,4)])
+def test_adaptive_default_matches_parakeet(monkeypatch, cpus, expected):
+    import runpy
+    import os
+    monkeypatch.setattr(os, 'cpu_count', lambda:cpus)
+    values = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'runtime.py'))
+    assert values['DEFAULT_THREADS'] == expected

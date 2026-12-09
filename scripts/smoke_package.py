@@ -15,10 +15,10 @@ settings = ModuleType('lib.PluginSettingDefinitions'); logger = ModuleType('lib.
 class STT:
     def __init__(self, value): pass
 models.STTModel = STT; base.PluginBase = STT
-for name in ('ModelProviderDefinition', 'SettingsGrid', 'PluginSettings', 'ParagraphSetting'):
+for name in ('ModelProviderDefinition', 'SettingsGrid', 'PluginSettings', 'ParagraphSetting', 'NumericalSetting'):
     setattr(settings, name, dict)
 logger.log = lambda *args: None
-for name, module in [('lib',lib),('lib.Models',models),('lib.PluginBase',base),
+for name, module in [('lib',lib),('lib.Models',models),('lib.PluginHelper',models),('lib.PluginBase',base),
                      ('lib.PluginSettingDefinitions',settings),('lib.Logger',logger)]:
     sys.modules[name] = module
 from pathlib import Path

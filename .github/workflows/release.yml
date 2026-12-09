@@ -36,20 +36,18 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: ./pack.ps1
-      - name: Name platform artifact
-        id: artifact
+      - name: Rename artifact (Unix)
+        if: runner.os != 'Windows'
         shell: bash
         run: |
-          python - <<'PY'
-          import os
-          from scripts.release_name import release_name
-          from pathlib import Path
-          import platform
-          name = release_name(os.environ['GITHUB_REF_NAME'], '${{ matrix.platform }}', platform.machine())
-          Path('dist/cohere-transcribe-stt.zip').rename(Path('dist') / name)
-          with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
-              f.write('name=' + name + '\n')
-          PY
+          sanitized_tag="${GITHUB_REF_NAME//./-}"
+          mv dist/cohere-transcribe-stt.zip "dist/cohere-transcribe-stt-${sanitized_tag}-${{ matrix.platform }}.zip"
+      - name: Rename artifact (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $sanitizedTag = $env:GITHUB_REF_NAME -replace '\.', '-'
+          Rename-Item -Path 'dist/cohere-transcribe-sttPlugin.zip' -NewName "cohere-transcribe-stt-$sanitizedTag-windows.zip"
       - name: Test packaged runtime
         shell: bash
         env:
@@ -59,10 +57,8 @@ jobs:
           python scripts/smoke_package.py
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ steps.artifact.outputs.name }}
+          name: ${{ matrix.platform }}-build
           path: dist/*.zip
-          compression-level: 0
-          retention-days: 7
   release:
     needs: build
     runs-on: ubuntu-latest

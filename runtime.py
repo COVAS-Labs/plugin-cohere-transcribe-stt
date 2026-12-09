@@ -1,5 +1,6 @@
 """CPU-only Cohere Nano runtime; inference is serialized per model instance."""
 import json
+import os
 from pathlib import Path
 from threading import Lock
 import numpy as np
@@ -11,7 +12,7 @@ if __package__:
 else:
     from vendor.transcribe import chunks, transcribe_chunk
 
-DEFAULT_THREADS = 4
+DEFAULT_THREADS = min(4, max(1, (os.cpu_count() or 1) // 2))
 LANGUAGES = ('auto', 'ar', 'de', 'el', 'en', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt', 'vi', 'zh')
 
 class Transcriber:
