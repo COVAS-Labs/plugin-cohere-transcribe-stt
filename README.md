@@ -21,7 +21,7 @@ On Windows, activate the environment and run `./pack.ps1` instead. Install `dist
 
 The downloader pins revision `0f160e8363f4febc59b4d8524a12239995f25b5f`, excludes timestamp assets, verifies packed and restored SHA-256 values, and unpacks approximately 468 MiB into `model/`. It refuses to overwrite an existing model directory. Model downloads and packaging require network access; transcription is offline. `model/source.json` records provenance. `vendor/` contains the reference inference and unpacking code plus its Apache 2.0 license and attribution. Model and runtime source: whisperian / Cohere Labs / Masterx; see `vendor/NOTICE.md`.
 
-Download the matching OS and architecture ZIP from [Releases](https://github.com/COVAS-Labs/plugin-cohere-transcribe-stt/releases). Extract it into its own folder under the COVAS:NEXT plugins directory, then select the provider in Advanced → STT Settings. Release builds use Python 3.12 for Linux, Windows and macOS.
+Download the matching OS and architecture ZIP from [Releases](https://github.com/COVAS-Labs/plugin-cohere-transcribe-stt/releases). Extract it into its own folder under the COVAS:NEXT plugins directory, then select the provider in Advanced → STT Settings. The plugin folder name must not contain dots: use `cohere-transcribe-stt` or retain the release filename with hyphens between version numbers. Release builds use Python 3.12 for Linux, Windows and macOS.
 
 The macOS arm64 Python 3.12 ZIP is approximately **475 MB (453 MiB)** after packaging cleanup. All eight model file checksums and isolated transcription from the extracted archive have been verified.
 

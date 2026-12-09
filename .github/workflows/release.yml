@@ -36,6 +36,20 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: ./pack.ps1
+      - name: Name platform artifact
+        id: artifact
+        shell: bash
+        run: |
+          python - <<'PY'
+          import os
+          from scripts.release_name import release_name
+          from pathlib import Path
+          import platform
+          name = release_name(os.environ['GITHUB_REF_NAME'], '${{ matrix.platform }}', platform.machine())
+          Path('dist/cohere-transcribe-stt.zip').rename(Path('dist') / name)
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
+              f.write('name=' + name + '\n')
+          PY
       - name: Test packaged runtime
         shell: bash
         env:
@@ -43,19 +57,6 @@ jobs:
         run: |
           python -m pytest -q
           python scripts/smoke_package.py
-      - name: Name platform artifact
-        id: artifact
-        shell: bash
-        run: |
-          python - <<'PY'
-          import os, platform
-          from pathlib import Path
-          arch = {'AMD64':'x64', 'x86_64':'x64', 'aarch64':'arm64', 'arm64':'arm64'}[platform.machine()]
-          name = 'cohere-transcribe-stt-' + os.environ['GITHUB_REF_NAME'] + '-${{ matrix.platform }}-' + arch + '.zip'
-          Path('dist/cohere-transcribe-stt.zip').rename(Path('dist') / name)
-          with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
-              f.write('name=' + name + '\n')
-          PY
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ steps.artifact.outputs.name }}
