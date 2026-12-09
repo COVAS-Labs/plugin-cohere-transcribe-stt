@@ -1,0 +1,32 @@
+{
+  "threads": 4,
+  "platform": "macOS arm64, Apple M5",
+  "audio_duration_s": 6.2859375,
+  "measurements": [
+    {
+      "phase": "python_baseline",
+      "rss_bytes": 16515072,
+      "peak_rss_bytes": 16515072
+    },
+    {
+      "phase": "runtime_imported",
+      "rss_bytes": 224018432,
+      "peak_rss_bytes": 224624640
+    },
+    {
+      "phase": "model_loaded",
+      "rss_bytes": 537165824,
+      "peak_rss_bytes": 537165824
+    },
+    {
+      "phase": "after_warmup",
+      "rss_bytes": 722911232,
+      "peak_rss_bytes": 722911232
+    },
+    {
+      "phase": "after_five_transcriptions",
+      "rss_bytes": 791887872,
+      "peak_rss_bytes": 791887872
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 {
   "guid": "b9d69a37-d116-40a1-98db-8177175540c9",
   "name": "COVAS:NEXT Plugin Cohere Transcribe STT",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "author": "lucaelin",
   "repository": "https://github.com/COVAS-Labs/plugin-cohere-transcribe-stt",
   "description": "Local multilingual speech recognition using Cohere Transcribe 2 Nano and ONNX Runtime CPU",

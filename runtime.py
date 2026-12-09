@@ -11,7 +11,7 @@ if __package__:
 else:
     from vendor.transcribe import chunks, transcribe_chunk
 
-DEFAULT_THREADS = 3  # Apple M5 CPU benchmark; see benchmarks/README.md.
+DEFAULT_THREADS = 4
 LANGUAGES = ('auto', 'ar', 'de', 'el', 'en', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt', 'vi', 'zh')
 
 class Transcriber:

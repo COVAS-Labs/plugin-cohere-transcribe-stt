@@ -2,7 +2,7 @@
 
 Local CPU speech recognition using the quantized [whisperian ONNX bundle](https://huggingface.co/whisperian/cohere-transcribe-2.0-nano-onnx) of Cohere Transcribe 2 Nano. No cloud API or GPU is required. Supports automatic language detection and Arabic, German, Greek, English, Spanish, French, Italian, Japanese, Korean, Dutch, Polish, Portuguese, Vietnamese and Chinese.
 
-Select **Cohere Transcribe 2 Nano (Local ONNX)** as the STT provider. Settings include language, verbatim / clean transcription, and ONNX CPU threads. Verbatim retains spoken disfluencies; clean removes them. Recognition uses greedy decoding and the upstream long-audio chunking. First use loads the model synchronously; subsequent requests reuse it. Requests on the same instance are serialized.
+Select **Cohere Transcribe 2 Nano (Local)** as the STT provider. Settings include language, verbatim / clean transcription, and ONNX CPU threads. Verbatim retains spoken disfluencies; clean removes them. Recognition uses greedy decoding and the upstream long-audio chunking. Model creation starts a daemon thread that loads the model and transcribes 100 ms of silence, matching Parakeet’s background warmup. Incoming transcription waits for any ongoing warmup and reuses the loaded model. Warmup failures are logged as warnings; transcription can retry model initialization. Requests on the same instance are serialized.
 
 ## Setup
 
@@ -27,7 +27,7 @@ The macOS arm64 Python 3.12 ZIP is approximately **475 MB (453 MiB)** after pack
 
 ## CPU default and validation
 
-Default: **3 ONNX threads**, measured on this device's Apple M5 (10 cores). Across 20 warm repeats with automatic language detection, the 1.50-second command took a median 43.3 ms and the 6.29-second command 121.2 ms. The full sweep covered 1, 2, 3, 4, 5, 6, 8 and 10 threads. Differences among 3–10 threads were small. This is a local synthetic English command benchmark, not an accuracy or multilingual evaluation. Real recordings and competing workloads can change the best setting. PyTorch frontend thread settings are left unchanged to avoid changing host-wide settings.
+Default: **4 ONNX threads**. The earlier Apple M5 (10 cores) benchmark favored 3 threads by a small margin; the default is now explicitly 4. Across 20 warm repeats with automatic language detection, the 1.50-second command took a median 43.3 ms and the 6.29-second command 121.2 ms. The full sweep covered 1, 2, 3, 4, 5, 6, 8 and 10 threads. Differences among 3–10 threads were small. This is a local synthetic English command benchmark, not an accuracy or multilingual evaluation. Real recordings and competing workloads can change the best setting. PyTorch frontend thread settings are left unchanged to avoid changing host-wide settings.
 
 See `benchmarks/README.md` and the raw JSON measurements for methodology and results. Model loading is excluded from warm timings but recorded in JSON.
 

@@ -30,29 +30,108 @@ def test_real_command(model):
     assert 'docking permission' in model.transcribe(audio).lower()
     assert model.sessions[0].get_providers() == ['CPUExecutionProvider']
 
-def test_plugin_adapter(monkeypatch):
+@pytest.fixture
+def entrypoint(monkeypatch):
     import importlib.util
     from types import ModuleType
+    from unittest.mock import Mock
     lib = ModuleType('lib'); models = ModuleType('lib.Models'); base = ModuleType('lib.PluginBase')
-    definitions = ModuleType('lib.PluginSettingDefinitions')
+    definitions = ModuleType('lib.PluginSettingDefinitions'); logger = ModuleType('lib.Logger')
     class STT:
         def __init__(self, name): self.name = name
     models.STTModel = STT
     base.PluginBase = STT
-    definitions.ModelProviderDefinition = dict
-    definitions.SettingsGrid = dict
-    for name, module in [('lib',lib),('lib.Models',models),('lib.PluginBase',base),('lib.PluginSettingDefinitions',definitions)]:
+    for name in ('ModelProviderDefinition', 'SettingsGrid', 'PluginSettings', 'ParagraphSetting'):
+        setattr(definitions, name, dict)
+    logger.log = Mock()
+    for name, module in [('lib',lib),('lib.Models',models),('lib.PluginBase',base),
+                         ('lib.PluginSettingDefinitions',definitions),('lib.Logger',logger)]:
         monkeypatch.setitem(sys.modules,name,module)
-    import cohere_stt
-    fake = type('Runtime', (), {'transcribe': lambda self, samples: (samples.tolist(), samples.dtype)})()
-    monkeypatch.setattr(cohere_stt,'Transcriber',lambda *a,**kw: fake)
-    model = cohere_stt.CohereSTTModel({})
-    class Audio:
-        def get_raw_data(self, **kw):
-            assert kw == {'convert_rate':16000, 'convert_width':2}
-            return np.array([-32768,0,16384],dtype='<i2').tobytes()
-    samples,dtype = model.transcribe(Audio())
-    assert samples == [-1.,0.,.5] and dtype == np.float32
-    plugin = cohere_stt.CohereSTTPlugin('manifest')
-    assert plugin.model_providers[0]['kind'] == 'stt'
+    spec = importlib.util.spec_from_file_location('cohere_stt_test', Path(__file__).resolve().parents[1] / 'cohere_stt.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+class Audio:
+    def get_raw_data(self, **kw):
+        assert kw == {'convert_rate':16000, 'convert_width':2}
+        return np.array([-32768,0,16384],dtype='<i2').tobytes()
+
+def test_plugin_adapter(entrypoint, monkeypatch):
+    from unittest.mock import Mock
+    fake = Mock()
+    fake.transcribe.return_value = '  command  '
+    factory = Mock(return_value=fake)
+    monkeypatch.setattr(entrypoint, 'Transcriber', factory)
+    model = entrypoint.CohereSTTModel({'language':'de', 'mode':'clean'})
+    model._warmup_thread.join(timeout=5)
+    assert not model._warmup_thread.is_alive()
+    assert model.transcribe(Audio()) == 'command'
+    samples = fake.transcribe.call_args.args[0]
+    assert samples.tolist() == [-1.,0.,.5] and samples.dtype == np.float32
+    factory.assert_called_once_with(model.model_dir, threads=4, language='de', mode='clean')
+    assert fake.transcribe.call_count == 2  # Warmup, then user audio.
+    warmup = fake.transcribe.call_args_list[0].args[0]
+    assert warmup.shape == (1600,) and warmup.dtype == np.float32
+    assert not warmup.any()
+    plugin = entrypoint.CohereSTTPlugin('manifest')
+    provider = plugin.model_providers[0]
+    assert provider['kind'] == 'stt'
+    assert provider['label'] == 'Cohere Transcribe 2 Nano (Local)'
+    fields = {f['key']:f for grid in provider['settings_config'] for f in grid['fields']}
+    assert fields['onnx_threads']['default_value'] == 4
+    assert fields['language']['default_value'] == 'auto'
+    assert [o['value'] for o in fields['mode']['select_options']] == ['verbatim','clean']
     with pytest.raises(ValueError): plugin.create_model('unknown', {})
+
+def test_warmup_is_background_and_serializes_first_request(entrypoint, monkeypatch):
+    from threading import Event, Thread
+    from unittest.mock import Mock
+    entered, finish, transcribed = Event(), Event(), Event()
+    calls = []
+    def infer(samples):
+        calls.append(samples.copy())
+        if len(calls) == 1:
+            entered.set()
+            assert finish.wait(timeout=5)
+        return 'command'
+    backend = Mock(); backend.transcribe.side_effect = infer
+    factory = Mock(return_value=backend)
+    monkeypatch.setattr(entrypoint, 'Transcriber', factory)
+    model = entrypoint.CohereSTTModel({})
+    assert model._warmup_thread.daemon
+    assert entered.wait(timeout=5)
+    def request():
+        assert model.transcribe(Audio()) == 'command'
+        transcribed.set()
+    request_thread = Thread(target=request)
+    request_thread.start()
+    try:
+        assert not transcribed.wait(timeout=0.05)
+    finally:
+        finish.set()
+        model._warmup_thread.join(timeout=5)
+        request_thread.join(timeout=5)
+    assert transcribed.is_set()
+    assert len(calls) == 2
+    factory.assert_called_once()
+
+def test_failed_warmup_logs_warning_and_allows_retry(entrypoint, monkeypatch):
+    from unittest.mock import Mock
+    backend = Mock(); backend.transcribe.return_value = 'command'
+    factory = Mock(side_effect=[RuntimeError('load failed'), backend])
+    monkeypatch.setattr(entrypoint, 'Transcriber', factory)
+    model = entrypoint.CohereSTTModel({})
+    model._warmup_thread.join(timeout=5)
+    entrypoint.log.assert_any_call('warning', 'Cohere STT warmup failed: load failed')
+    assert model.transcribe(Audio()) == 'command'
+    assert factory.call_count == 2
+
+
+def test_real_background_warmup(entrypoint):
+    model = entrypoint.CohereSTTModel({})
+    model._warmup_thread.join(timeout=30)
+    assert not model._warmup_thread.is_alive()
+    entrypoint.log.assert_any_call('info', 'Cohere STT warmup complete')
+    assert model._runtime is not None
+    assert model._runtime.sessions[0].get_session_options().intra_op_num_threads == 4

@@ -17,7 +17,7 @@ Lower combined median latency wins. This tests warm interactive command latency,
 | 8 | 43.5 | 125.8 | 169.4 |
 | 10 | 44.8 | 125.9 | 170.6 |
 
-Selected default: **3 threads**. All repeated transcriptions were stable: True.
+Measured best: **3 threads**. The plugin default was subsequently set to **4 threads**. All repeated transcriptions were stable: True.
 
 Clip durations: short.wav: 1.50 s, commands.wav: 6.29 s.
 
