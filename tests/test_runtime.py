@@ -69,7 +69,7 @@ def test_plugin_adapter(entrypoint, monkeypatch):
     assert model.transcribe(Audio()) == 'command'
     samples = fake.transcribe.call_args.args[0]
     assert samples.tolist() == [-1.,0.,.5] and samples.dtype == np.float32
-    factory.assert_called_once_with(model.model_dir, threads=4, language='de', mode='clean')
+    factory.assert_called_once_with(model.model_dir, threads=entrypoint.DEFAULT_ONNX_THREADS, language='de', mode='clean')
     assert fake.transcribe.call_count == 2  # Warmup, then user audio.
     warmup = fake.transcribe.call_args_list[0].args[0]
     assert warmup.shape == (1600,) and warmup.dtype == np.float32
@@ -79,7 +79,7 @@ def test_plugin_adapter(entrypoint, monkeypatch):
     assert provider['kind'] == 'stt'
     assert provider['label'] == 'Cohere Transcribe 2 Nano (Local)'
     fields = {f['key']:f for grid in provider['settings_config'] for f in grid['fields']}
-    assert fields['onnx_threads']['default_value'] == 4
+    assert fields['onnx_threads']['default_value'] == entrypoint.DEFAULT_ONNX_THREADS
     assert fields['language']['default_value'] == 'auto'
     assert [o['value'] for o in fields['mode']['select_options']] == ['verbatim','clean']
     with pytest.raises(ValueError): plugin.create_model('unknown', {})
@@ -134,7 +134,7 @@ def test_real_background_warmup(entrypoint):
     assert not model._warmup_thread.is_alive()
     entrypoint.log.assert_any_call('info', 'Cohere STT warmup complete')
     assert model._runtime is not None
-    assert model._runtime.sessions[0].get_session_options().intra_op_num_threads == 4
+    assert model._runtime.sessions[0].get_session_options().intra_op_num_threads == entrypoint.DEFAULT_ONNX_THREADS
 
 
 def test_settings_migration_matches_parakeet(entrypoint):
