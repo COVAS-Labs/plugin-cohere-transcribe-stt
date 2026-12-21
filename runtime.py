@@ -5,12 +5,10 @@ from pathlib import Path
 from threading import Lock
 import numpy as np
 import onnxruntime as ort
-import torch
-from tokenizers import Tokenizer
 if __package__:
-    from .vendor.transcribe import chunks, transcribe_chunk
+    from .vendor.transcribe import TokenDecoder, chunks, transcribe_chunk
 else:
-    from vendor.transcribe import chunks, transcribe_chunk
+    from vendor.transcribe import TokenDecoder, chunks, transcribe_chunk
 
 DEFAULT_THREADS = min(4, max(1, (os.cpu_count() or 1) // 2))
 LANGUAGES = ('auto', 'ar', 'de', 'el', 'en', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt', 'vi', 'zh')
@@ -37,7 +35,7 @@ class Transcriber:
             options.add_session_config_entry('session.intra_op.allow_spinning', '0')
             self.sessions.append(ort.InferenceSession(str(root / graph), options,
                                                      providers=['CPUExecutionProvider']))
-        self.tokenizer = Tokenizer.from_file(str(root / 'tokenizer.json'))
+        self.tokenizer = TokenDecoder(root / 'tokenizer.json')
         self.tables = np.fromfile(root / 'frontend.f32', dtype='<f4')
 
     def transcribe(self, audio):
@@ -46,7 +44,7 @@ class Transcriber:
             raise ValueError('Expected finite mono 16 kHz samples')
         if len(audio) < 2 * self.config['hop_size']:
             return ''
-        with self.lock, torch.inference_mode():
+        with self.lock:
             texts = []
             for chunk in chunks(audio, self.config):
                 if len(chunk) < 2 * self.config['hop_size']:
