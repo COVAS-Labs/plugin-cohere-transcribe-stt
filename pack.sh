@@ -10,6 +10,7 @@ if [[ "$(uname -s)" == "Linux" ]]; then
     pip_args=(--extra-index-url https://download.pytorch.org/whl/cpu)
 fi
 "$python_bin" -m pip install --target deps -r requirements.txt ${pip_args[@]+"${pip_args[@]}"}
+"$python_bin" scripts/bundle_stdlib.py
 artifacts=(cohere_stt.py runtime.py vendor requirements.txt manifest.json __init__.py model)
 if [[ -d deps ]]; then
     artifacts+=(deps)

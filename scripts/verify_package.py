@@ -10,6 +10,7 @@ with ZipFile(sys.argv[1]) as archive:
         raise ValueError('Duplicate archive entries')
     for name in ('cohere_stt.py','runtime.py','vendor/transcribe.py','vendor/LICENSE',
                  'vendor/NOTICE.md','manifest.json','model/config.json','model/source.json',
+                 'deps/timeit.py','deps/LICENSE-python.txt',
                  'deps/onnxruntime/__init__.py','deps/torch/__init__.py','deps/soundfile.py'):
         if name not in names:
             raise ValueError(f'Missing runtime artifact: {name}')
