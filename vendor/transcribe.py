@@ -1,15 +1,47 @@
-"""Transcribe a local mono 16 kHz audio file with an unpacked ONNX bundle."""
+"""Transcribe a local mono 16 kHz audio file with an unpacked ONNX bundle.
+
+Adapted from whisperian's reference implementation for COVAS:NEXT with
+NumPy feature extraction and a text decoder for the bundled vocabulary.
+"""
 
 import argparse
+from itertools import groupby
 import json
 from pathlib import Path
 import sys
 
 import numpy as np
 import onnxruntime as ort
-import soundfile as sf
-import torch
-from tokenizers import Tokenizer
+
+
+class TokenDecoder:
+    """Apply the Nano tokenizer's Replace, ByteFallback, Fuse and Strip steps."""
+
+    def __init__(self, path):
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        self.special = {token["id"] for token in data["added_tokens"] if token["special"]}
+        self.pieces = {}
+        for piece, token_id in data["model"]["vocab"].items():
+            if len(piece) == 6 and piece.startswith("<0x") and piece.endswith(">"):
+                self.pieces[token_id] = int(piece[3:5], 16)
+            else:
+                self.pieces[token_id] = piece.replace("▁", " ")
+
+    def decode(self, ids, skip_special_tokens=True):
+        pieces = (self.pieces[i] for i in ids if not skip_special_tokens or i not in self.special)
+        text = []
+        for is_byte, group in groupby(pieces, key=lambda piece: isinstance(piece, int)):
+            if not is_byte:
+                text.extend(group)
+                continue
+            # A character can span multiple tokens. ByteFallback replaces every
+            # byte in an invalid run, including any otherwise valid prefix.
+            raw = bytes(group)
+            try:
+                text.append(raw.decode("utf-8"))
+            except UnicodeDecodeError:
+                text.append("\ufffd" * len(raw))
+        return "".join(text).removeprefix(" ")
 
 
 def canonical(name):
@@ -22,28 +54,35 @@ def run(session, values):
 
 
 def features(audio, tables, config):
-    waveform = torch.from_numpy(np.array(audio, dtype=np.float32, copy=True)).unsqueeze(0)
-    count = waveform.shape[1]
-    valid_frames = count // config["hop_size"]
+    waveform = np.array(audio, dtype=np.float32, copy=True)
+    count = len(waveform)
+    hop = config["hop_size"]
+    valid_frames = count // hop
     if valid_frames < 2:
         raise ValueError("Audio must contain at least two feature frames (20 ms).")
-    generator = torch.Generator().manual_seed(count)
-    waveform += config["dither"] * torch.randn(count, generator=generator)
-    waveform = torch.cat((waveform[:, :1], waveform[:, 1:] - config["preemphasis"] * waveform[:, :-1]), dim=1)
-    window_size = config["window_size"]
-    window = torch.from_numpy(tables[:window_size])
-    mel = torch.from_numpy(tables[window_size:].reshape(config["feature_bins"], -1))
-    spectrum = torch.stft(waveform, config["fft_size"], hop_length=config["hop_size"],
-                          win_length=window_size, window=window, return_complex=True, pad_mode="constant")
-    magnitude = torch.sqrt(torch.view_as_real(spectrum).square().sum(-1))
-    values = torch.log(mel @ magnitude.square() + 2 ** -24).permute(0, 2, 1)
-    mask = torch.arange(values.shape[1])[None, :] < valid_frames
-    masked = values * mask.unsqueeze(-1)
-    mean = masked.sum(dim=1, keepdim=True) / valid_frames
-    variance = ((masked - mean).square() * mask.unsqueeze(-1)).sum(dim=1, keepdim=True) / (valid_frames - 1)
-    values = (values - mean) / (torch.sqrt(variance) + 1e-5)
-    values *= mask.unsqueeze(-1)
-    return {"input_features": values.numpy(), "attention_mask": mask.numpy()}
+    generator = np.random.default_rng(count)
+    waveform += config["dither"] * generator.standard_normal(count, dtype=np.float32)
+    waveform[1:] -= config["preemphasis"] * waveform[:-1]
+
+    # Center both the waveform frames and the shorter analysis window as in
+    # the reference STFT. The bundle stores the window followed by mel filters.
+    fft_size, window_size = config["fft_size"], config["window_size"]
+    padded = np.pad(waveform, fft_size // 2)
+    frames = np.lib.stride_tricks.sliding_window_view(padded, fft_size)[::hop]
+    window = np.pad(tables[:window_size], (fft_size - window_size) // 2)
+    mel = tables[window_size:].reshape(config["feature_bins"], -1)
+    spectrum = np.fft.rfft(frames * window, axis=1)
+    power = (spectrum.real ** 2 + spectrum.imag ** 2).astype(np.float32, copy=False)
+    values = np.log(mel @ power.T + np.float32(2 ** -24)).T
+
+    # Keep the final padded frame for the encoder, excluding it from the
+    # per-bin mean and sample variance.
+    valid = values[:valid_frames]
+    valid -= valid.mean(axis=0)
+    valid /= np.sqrt((valid ** 2).sum(axis=0) / (valid_frames - 1)) + 1e-5
+    values[valid_frames:] = 0
+    mask = np.arange(len(values)) < valid_frames
+    return {"input_features": values[None], "attention_mask": mask[None]}
 
 
 def chunks(audio, config):
@@ -150,12 +189,12 @@ def main():
     config = json.loads((args.model / "config.json").read_text())["onnx_bundle"]
     if args.language not in config["prompts"]:
         parser.error("--language must be one of: " + ", ".join(config["prompts"]))
+    import soundfile as sf  # Only the standalone CLI reads audio files.
     audio, rate = sf.read(args.audio, dtype="float32")
     if rate != config["sample_rate"] or audio.ndim != 1 or len(audio) < 2 * config["hop_size"]:
         parser.error("Provide mono 16 kHz audio, at least 20 ms long.")
     if not np.isfinite(audio).all():
         parser.error("Audio contains non-finite samples")
-    torch.set_num_threads(args.threads)
     ort.disable_telemetry_events()
     sessions = []
     graphs = ["encoder/model.onnx", "cache_init/model.onnx", "decoder/model.onnx"]
@@ -177,25 +216,28 @@ def main():
         options.enable_cpu_mem_arena = graph == "decoder/model.onnx"
         sessions.append(ort.InferenceSession(str(args.model / graph), options,
                                             providers=["CPUExecutionProvider"]))
-    tokenizer = Tokenizer.from_file(str(args.model / "tokenizer.json"))
     tables = np.fromfile(args.model / "frontend.f32", dtype="<f4")
     aligner = None
     if args.timestamps:
+        # Optional upstream alignment needs a full tokenizer to re-encode text.
+        from tokenizers import Tokenizer
         from word_timestamps import WordAligner
+        tokenizer = Tokenizer.from_file(str(args.model / "tokenizer.json"))
         settings = json.loads((args.model / "processor_config.json").read_text())
         aligner = WordAligner(args.model, tokenizer, settings)
+    else:
+        tokenizer = TokenDecoder(args.model / "tokenizer.json")
     texts, words, warnings = [], [], []
     offset_samples = 0
-    with torch.inference_mode():
-        for chunk in chunks(audio, config):
-            text, timed, warning = transcribe_chunk(chunk, config, tables, sessions, tokenizer, args.language,
-                                                    args.mode, aligner, offset_samples / rate)
-            if text:
-                texts.append(text)
-            words.extend(timed)
-            if warning:
-                warnings.append({"offset": offset_samples / rate, "message": warning})
-            offset_samples += len(chunk)
+    for chunk in chunks(audio, config):
+        text, timed, warning = transcribe_chunk(chunk, config, tables, sessions, tokenizer, args.language,
+                                                args.mode, aligner, offset_samples / rate)
+        if text:
+            texts.append(text)
+        words.extend(timed)
+        if warning:
+            warnings.append({"offset": offset_samples / rate, "message": warning})
+        offset_samples += len(chunk)
     text = " ".join(texts)
     if args.timestamps:
         result = {"text": text, "words": words}

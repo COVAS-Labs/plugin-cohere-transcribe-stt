@@ -3,8 +3,10 @@ Push-Location $PSScriptRoot
 try {
     if (-not (Test-Path 'model/config.json')) { throw 'Run scripts/download_model.py first' }
     if (Test-Path dist) { Remove-Item -Recurse -Force dist }
+    # pip --target leaves packages from earlier builds in place.
+    if (Test-Path deps) { Remove-Item -Recurse -Force deps }
     New-Item -ItemType Directory dist | Out-Null
-    python -m pip install --target deps -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cpu
+    python -m pip install --target deps -r requirements.txt
     if ($LASTEXITCODE -ne 0) { throw 'Dependency installation failed' }
     $artifacts = 'cohere_stt.py', 'runtime.py', 'vendor', 'requirements.txt', 'manifest.json', '__init__.py', 'model'
     if (Test-Path deps) { $artifacts += 'deps' }

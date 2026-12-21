@@ -10,11 +10,12 @@ with ZipFile(sys.argv[1]) as archive:
         raise ValueError('Duplicate archive entries')
     for name in ('cohere_stt.py','runtime.py','vendor/transcribe.py','vendor/LICENSE',
                  'vendor/NOTICE.md','manifest.json','model/config.json','model/source.json',
-                 'deps/onnxruntime/__init__.py','deps/torch/__init__.py','deps/soundfile.py'):
+                 'deps/onnxruntime/__init__.py','deps/numpy/__init__.py','deps/speech_recognition/__init__.py'):
         if name not in names:
             raise ValueError(f'Missing runtime artifact: {name}')
-    if sys.platform != 'win32' and 'deps/torch/bin/torch_shm_manager' not in names:
-        raise ValueError('Missing PyTorch shared-memory helper')
+    for name in names:
+        if name.startswith(('deps/torch/', 'deps/tokenizers/', 'deps/soundfile.py', 'deps/_soundfile_data/')):
+            raise ValueError(f'Unexpected runtime dependency: {name}')
     config = json.loads(archive.read('model/config.json'))['onnx_bundle']
     for name, entry in config['files'].items():
         with archive.open('model/'+name) as stream:

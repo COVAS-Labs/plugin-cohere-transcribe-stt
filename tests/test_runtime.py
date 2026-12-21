@@ -1,10 +1,12 @@
 import json
 from pathlib import Path
 import sys
+import wave
 import numpy as np
 import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from runtime import Transcriber
+from vendor.transcribe import features
 
 @pytest.fixture(scope='module')
 def model():
@@ -23,10 +25,49 @@ def test_audio_validation(model):
     with pytest.raises(ValueError):
         model.transcribe(np.array([np.nan]*500))
 
-def test_real_command(model):
-    import soundfile as sf
-    audio, rate = sf.read(Path(__file__).resolve().parents[1] / 'benchmarks/short.wav', dtype='float32')
-    assert rate == 16000
+def test_frontend_matches_reference_without_dither():
+    # A two-sample window centered in a four-point FFT, with DC and Nyquist filters.
+    config = dict(fft_size=4, window_size=2, feature_bins=2, hop_size=2, dither=0, preemphasis=0.5)
+    tables = np.array([1, 0.5, 1, 0, 0, 0, 0, 1], dtype=np.float32)
+    audio = np.array([0.25, 0, 0.75, -1, 0.5, 0.25, 0, -0.5, 0.375], dtype=np.float32)
+    result = features(audio, tables, config)
+    # Recorded from the original PyTorch frontend, including the masked final frame.
+    expected = [[[-0.43219906, -0.56296915], [0.1836086, 0.35487172],
+                 [1.2965935, 1.2299839], [-1.048003, -1.0218863], [0, 0]]]
+    np.testing.assert_allclose(result['input_features'], expected, atol=1e-6)
+    np.testing.assert_array_equal(result['attention_mask'], [[True, True, True, True, False]])
+
+@pytest.mark.parametrize('count', [320, 1600, 1601])
+def test_frontend_deterministic_on_silence(model, count):
+    audio = np.zeros(count, dtype=np.float32)
+    result = features(audio, model.tables, model.config)
+    values, mask = result['input_features'], result['attention_mask']
+    frames = count // model.config['hop_size']
+    assert values.dtype == np.float32 and values.shape == (1, frames + 1, 128)
+    assert mask.dtype == np.bool_ and mask.shape == (1, frames + 1)
+    assert mask[0, :frames].all() and not mask[0, -1]
+    assert np.isfinite(values).all() and not values[0, -1].any()
+    assert not audio.any()
+    np.testing.assert_array_equal(values, features(audio, model.tables, model.config)['input_features'])
+
+def test_decode_pinned_vocabulary(model):
+    path = Path(__file__).resolve().parents[1] / 'model/tokenizer.json'
+    vocab = json.loads(path.read_text(encoding='utf-8'))['model']['vocab']
+    def decode(*pieces):
+        return model.tokenizer.decode([vocab[piece] for piece in pieces])
+    assert decode('<|en|>', '▁Hello', '▁world', '<|endoftext|>') == 'Hello world'
+    assert decode('▁', '▁A') == ' A'
+    assert decode('▁A', '<0xC3>', '<0xA9>', '▁', '<0xE2>', '<0x82>', '<0xAC>') == 'Aé €'
+    assert decode('<0x41>', '<0xFF>', 'B', '<0xC3>') == '\ufffd\ufffdB\ufffd'
+    assert decode('<|endoftext|>') == ''
+
+@pytest.mark.parametrize('language,mode', [('auto', 'verbatim'), ('en', 'clean')])
+def test_real_command(model, monkeypatch, language, mode):
+    monkeypatch.setattr(model, 'language', language)
+    monkeypatch.setattr(model, 'mode', mode)
+    with wave.open(str(Path(__file__).resolve().parents[1] / 'benchmarks/short.wav')) as wav:
+        assert (wav.getframerate(), wav.getsampwidth(), wav.getnchannels()) == (16000, 2, 1)
+        audio = np.frombuffer(wav.readframes(wav.getnframes()), dtype='<i2').astype(np.float32) / 32768
     assert 'docking permission' in model.transcribe(audio).lower()
     assert model.sessions[0].get_providers() == ['CPUExecutionProvider']
 

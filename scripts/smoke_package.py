@@ -45,6 +45,6 @@ if __name__ == '__main__':
         folder.mkdir()
         with ZipFile(archives[0]) as archive:
             archive.extractall(folder)
-        subprocess.run([sys.executable, '-S', '-c', code,
+        subprocess.run([sys.executable, '-I', '-S', '-c', code,
                         str(ROOT / 'benchmarks/short.wav'), str(ROOT / 'benchmarks/commands.wav')],
                        cwd=folder, check=True)
